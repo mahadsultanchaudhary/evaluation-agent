@@ -25,17 +25,18 @@ def load_environment():
         sys.exit(1)
 
 def evaluate_local_heuristics(prompt: str) -> str:
-    """Intercepts simple isolated math expressions safely without firing API calls."""
+    """Intercepts basic math queries locally for zero remote tokens."""
     p = prompt.strip().lower()
-    # FIX: Cleaned and verified regex matching purely numeric equations safely
-    if re.match(r'^[\d\s\+\-\*\/\(\)\.]+$', p) and any(op in p for op in ['+', '-', '*', '/']):
-        try:
-            # Safely evaluate isolated pure numbers/operators
-            result = eval(p, {"__builtins__": None}, {})
-            return str(result)
-        except Exception:
-            pass                
-    return None # type: ignore
+    math_match = re.search(r'(?:what is|calculate|evaluate)?\s*([\d\s\+\-\*\/\(\)\.]+)\s*\??$', p)
+    if math_match and any(op in math_match.group(1) for op in ['+', '-', '*', '/']):
+        expr = math_match.group(1).strip()
+        if re.match(r'^[\d\s\+\-\*\/\(\)\.]+$', expr):
+            try:
+                result = eval(expr)
+                return str(result)
+            except Exception:
+                pass                
+    return None #type ignore
 
 def classify_task_category(prompt: str) -> int:
     """Maps prompts to functional buckets. Expanded keywords catch implicit code tasks."""
@@ -44,8 +45,7 @@ def classify_task_category(prompt: str) -> int:
     # Category 6 & 8: Coding / System Engineering
     if any(k in p for k in ["bug", "debug", "error", "traceback", "fix", "runtimeerror"]):
         return 6
-    # FIX: Using word boundaries to avoid catching words like "define" or "classification"
-    if any(re.search(rf"\b{k}", p) for k in ["write a function", "code implementation", "python script", "implement a class", "asyncio", "import ", "def ", "class "]):
+    if any(k in p for k in ["write a function", "code implementation", "python script", "implement a class", "asyncio", "import ", "def ", "class "]):
         return 8
         
     # Remaining functional categories
@@ -53,7 +53,7 @@ def classify_task_category(prompt: str) -> int:
         return 4
     if any(k in p for k in ["ner", "named entity", "extract", "label entities", "organizations", "locations"]):
         return 5
-    if any(k in p for k in ["calculate", "percentage", "arithmetic", "ratio", "math", "equation", "remaining", "cost"]):
+    if any(k in p for k in ["calculate", "percentage", "arithmetic", "ratio", "math", "equation"]):
         return 2
     if any(k in p for k in ["puzzle", "deduce", "logic", "all conditions", "knights and knaves", "clues"]):
         return 7
@@ -65,7 +65,7 @@ def classify_task_category(prompt: str) -> int:
 def get_routing_blueprint(category: int, allowed_models: list) -> tuple:
     """
     Dynamically maps task categories to valid models and allocations.
-    Ensures safe token windows to prevent text truncation errors.
+    Instructs code models to output inside predictable markdown blocks.
     """
     def select_model(keyword):
         for model in allowed_models:
@@ -76,27 +76,36 @@ def get_routing_blueprint(category: int, allowed_models: list) -> tuple:
     minimax = select_model("minimax")
     kimi = select_model("kimi")
 
+    # Rigidly optimized system prompts targeting extreme brevity
     blueprints = {
-        1: (minimax, "You are a factual database. Return the direct factual answer to the query comprehensively. Ensure your thoughts or tables are fully closed and never truncated.", 1200),
-        2: (kimi, "You are a math execution core. Address all quantitative points explicitly. State your answers cleanly without conversational narrative filler.", 500),
-        3: (minimax, "Classify the sentiment of the text. Respond strictly in this format: 'Sentiment: <Positive/Negative/Mixed/Neutral> - <One sentence explanation>'. Do not include any other meta text.", 250),
-        4: (minimax, "Condense the target text strictly down to the requested sentence/bullet constraints. Count your words carefully.", 600),
-        5: (minimax, "Extract the requested entities into raw structured JSON. Return ONLY valid JSON matching the requested fields. Do not add markdown blocks.", 800),
+        1: (minimax, "You are a factual database. Return ONLY the direct factual answer to the query. Never include introductory text, meta commentary, or greetings.", 400),
+        
+        2: (kimi, "You are a pure mathematical execution core. Calculate the expression internally. Output ONLY the final numeric or algebraic solution value. Zero text explanations allowed.", 150),
+        
+        3: (minimax, "Classify the sentiment of the text. Respond strictly in this format: 'Sentiment: <Positive/Negative/Mixed> - <One sentence explanation>'. Do not include any other meta text.", 150),
+        
+        4: (minimax, "Condense the target text to the requested constraints. Provide ONLY the condensed text.", 500),
+        
+        5: (minimax, "Extract the requested entities into raw structured JSON. Return ONLY valid JSON matching the requested fields. Do not add markdown blocks.", 500),
+        
         6: (kimi, "You are an expert software engineer. Identify the bug and write the corrected Python implementation. You must enclose your entire final corrected code within standard ```python and ``` markdown blocks.", 1500),
-        7: (kimi, "Evaluate all logical rules sequentially. Output ONLY a single sentence containing the final resolved logical conclusion.", 300),
+        
+        7: (kimi, "Evaluate all logical rules sequentially. Output ONLY a single sentence containing the final resolved logical conclusion.", 150),
+        
         8: (kimi, "You are an expert automated code generator. Write the complete implementation fulfilling the requested feature. You must enclose your entire final Python code within standard ```python and ``` markdown blocks.", 2000)
     }
     
-    return blueprints.get(category, (minimax, "Provide the shortest direct answer possible.", 500))
+    return blueprints.get(category, (minimax, "Provide the shortest direct answer possible.", 400))
 
 def extract_clean_code(raw_response: str) -> str:
-    """Extracts code blocks safely from reasoning model outputs, handling missing language markers."""
-    # FIX: Fully restored the multi-line robust backtick regex engine
-    match = re.search(r'```(?:python)?\s*(.*?)\s*```', raw_response, re.DOTALL | re.IGNORECASE)
+    """Extracts code blocks safely from reasoning model outputs, ignoring text monologues."""
+    # Look for code trapped inside standard markdown blocks
+    match = re.search(r'```python\s*(.*?)\s*```', raw_response, re.DOTALL)
     if match:
         return match.group(1).strip()
     
-    cleaned = re.sub(r'^```(?:python)?\s*', '', raw_response, flags=re.IGNORECASE)
+    # Fallback: If no markdown wrappers are found, clean up basic markdown ticks or return raw
+    cleaned = re.sub(r'^```python\s*', '', raw_response)
     cleaned = re.sub(r'\s*```$', '', cleaned)
     return cleaned.strip()
 
@@ -132,8 +141,8 @@ def process_single_task(task: dict, config: dict) -> dict:
         response = client.chat.completions.create(**kwargs)
         answer = response.choices[0].message.content
         
-        # FIX: Re-inserted missing logical evaluation parameters [6, 8]
-        if category in [6, 8] and answer:
+        # Post-process code categories to strip away reasoning thoughts and monologues
+        if category in [6, 8]:
             answer = extract_clean_code(answer)
         
         return {"task_id": task_id, "answer": answer}
