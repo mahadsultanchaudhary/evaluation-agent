@@ -4,16 +4,12 @@
 docker pull ghcr.io/mahadsultanchaudhary/evaluation-agent:latest
 ```
 
-## The Fundamentals
 
-### Project Title
 
-**Evaluation Agent Harness**
+## Description
 
-### Description
+A lightweight evaluation harness that classifies incoming tasks, applies local heuristics where possible, and routes remaining requests to specialized Fireworks AI models. The system is designed to reduce unnecessary API usage while maintaining accurate task execution through dynamic model selection.
 
-An automated, multi-model evaluation harness built to ingest, classify, and concurrently process structured functional tasks. 
----
 
 ## ⚙️ Setup & Deployment
 
@@ -127,17 +123,11 @@ docker run --rm \
             [ Clean Answer ] ─────────────────────────────────────┘
 ```
 
----
+## 🛠️ Development Notes
 
-## 🛠️ Prototyping & Architecture Notes
+Early prototypes of this project were explored using AMD Developer Cloud resources to evaluate small open-source language models and experiment with routing strategies.
 
-During the early exploration and testing phases of this engine, prototyping and experimentation were conducted using local **AMD processing resources**.
-
-This specialized compute setup was utilized to run small-scale, open-source language models locally. By testing structural interactions, prompting behaviors, and processing pipeline assumptions against these local models, it became clear how highly interactive reasoning architectures handle structural text constraints.
-
-Observing how these models natively handle task multi-threading and code blocks directly influenced the design of the post-processing engine. This process shaped the structural heuristics and clean extraction functions inside `agent.py`, long before deploying the final system pipeline to cloud-based routing models.
-
----
+Those experiments helped validate the task classification pipeline and informed the overall routing architecture. The final implementation, however, performs inference through Fireworks AI models while retaining lightweight local heuristics for operations that require no remote inference.
 
 ## 📁 Project Architecture
 
