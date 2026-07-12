@@ -12,8 +12,7 @@ docker pull ghcr.io/mahadsultanchaudhary/evaluation-agent:latest
 
 ### Description
 
-An automated, multi-model evaluation harness built to ingest, classify, and concurrently process structured functional tasks. By leveraging specialized open-source language models through dynamic routing mechanics and local heuristics, it provides a resilient execution core designed to minimize inference latency and maximize zero-token processing efficiency.
-
+An automated, multi-model evaluation harness built to ingest, classify, and concurrently process structured functional tasks. 
 ---
 
 ## ⚙️ Setup & Deployment
