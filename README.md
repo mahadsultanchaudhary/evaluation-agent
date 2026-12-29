@@ -1,11 +1,5 @@
 # Evaluation Agent Harness
 
-```bash
-docker pull ghcr.io/mahadsultanchaudhary/evaluation-agent:latest
-```
-
-
-
 ## Description
 
 A lightweight evaluation harness that classifies incoming tasks, applies local heuristics where possible, and routes remaining requests to specialized Fireworks AI models. The system is designed to reduce unnecessary API usage while maintaining accurate task execution through dynamic model selection.
